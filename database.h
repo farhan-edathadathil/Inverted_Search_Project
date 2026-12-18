@@ -4,13 +4,15 @@
 #include<stdio.h>
 #include<string.h>
 #include<stdlib.h>
+#include <unistd.h>
 
 #define WORD_SIZE 256
 typedef enum
 {
     SUCCESS,
     FAILURE,
-    DUPLICATE
+    DUPLICATE,
+    END_OF_FILE
 }Status;
 
 typedef struct file
@@ -34,16 +36,43 @@ typedef struct main
     struct sub *slink;
 }M_node;
 
-typedef struct head
+typedef struct hash
+{
+    int index;
+    M_node *link;
+}Hash_t;
+
+typedef struct 
 {
     F_name_node *f_head;
-    M_node *m_head;
-    S_node *s_head;
-}heads;
+    Hash_t *hash_t;
+
+    char *f_name;
+    char *word;
+    int index;    
+}Database_info;
 
 Status file_validation(char *f_name,F_name_node **f_head);
+Status restore_database(Database_info *database_info);
+Status save_database(Database_info *database_info);
+void save_mnode(M_node *m_node,int index,FILE *fptr);
+void display_error(char *err,char *f_name);
 void display_comerror(char *error);
 void display_warning(char *warn,char *f_name);
+//database.c fuction
+void hash_initialise(Hash_t *hash_t);
+Status select_operation(Database_info *database_info);
+Status create_database(Database_info *database_info);
+Status match_word_create_mnode(Database_info *database_info);
+Status match_file_name_create_snode(Database_info *database_info,M_node *m_node);
+M_node *create_main_and_sub_node(Database_info *database_info);
+S_node *create_sub_node(Database_info *database_info);
+Status get_word(char *word,FILE *fptr);
+Status display_database(Database_info *database_info);
+void display_mnode(M_node *m_node,int index);
+void display_snode(S_node *s_node);
+Status search_database(Database_info *database_info);
+Status update_database(Database_info *database_info);
 
 
 #endif

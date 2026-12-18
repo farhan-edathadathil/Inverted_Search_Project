@@ -8,23 +8,27 @@ int main(int argc,char **argv)
         return FAILURE;
     }
 
-    heads allhead={NULL};
+    Database_info database_info={NULL};
+    Hash_t hash_table[27];
+    database_info.hash_t=hash_table;
+    hash_initialise(hash_table);
 
     for(int i=1;i<argc;i++)
     {
-        file_validation(argv[i],&(allhead.f_head));
+        file_validation(argv[i],&(database_info.f_head));
     }
 
-    if(allhead.f_head == NULL)
+    if(database_info.f_head == NULL)
     {
         display_comerror("All file name arguments are invalid");
         return FAILURE;
     }
-    F_name_node *temp=allhead.f_head;
+    F_name_node *temp=database_info.f_head;
     while(temp)
     {
         printf("%s ",temp->f_name);
         temp=temp->link;
     }
     printf("- these files are valid\n");
+    select_operation(&database_info);
 }
