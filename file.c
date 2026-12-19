@@ -55,8 +55,158 @@ Status file_validation(char *f_name,F_name_node **f_head)
     return SUCCESS;
 }
 
-Status restore_database(Database_info *database_info)
+Status update_database(Database_info *database_info)
 {
+    char ch;
+    char file_name[WORD_SIZE];
+    
+    printf("Enter the file name for updating database : ");
+    if(fgets(file_name,WORD_SIZE,stdin) != NULL)
+    {
+        if (strchr(file_name, '\n') == NULL)
+        {
+            printf("\nINVALID :- Input may be too long !!\n\n");
+            while ((ch = getchar()) != '\n' && ch != EOF);
+            return FAILURE;
+        }
+        *(strchr(file_name, '\n'))='\0';
+    }
+
+    char *extn = strrchr(file_name,'.');
+    if(extn == NULL || (strcmp(extn,".txt")!=0))
+    {
+        display_error("Not have valid extension",file_name);
+        return FAILURE;
+    }
+
+    FILE *fptr= fopen(file_name,"r");
+    if(fptr==NULL)
+    {
+        display_error("This file may not present in the current pwd",file_name);
+        return FAILURE;
+    }
+
+    M_node *m_node;
+    while((ch = fgetc(fptr)) != EOF)
+    {
+        if(ch != '#')
+        {
+            display_error("This file may not contain the database data in required format",file_name);
+            return FAILURE;
+        }
+        m_node=restore_main_node();
+        if (fscanf(fptr, "%d;%[^;];%d", &(database_info->index), m_node->word, &(m_node->file_count)) != 3 || database_info->index < 0 || database_info->index >= 27 || m_node->file_count < 1)
+        {
+            display_error("This file may not contain the database data in required format", file_name);
+            fclose(fptr);
+            return FAILURE;
+        }
+        if(database_info->hash_t[database_info->index].link == NULL)
+            database_info->hash_t[database_info->index].link=m_node;
+        else
+        {
+            M_node *m_temp = database_info->hash_t[database_info->index].link;
+            while (m_temp->mlink != NULL)
+                m_temp = m_temp->mlink;
+            m_temp->mlink = m_node;
+        }
+        S_node *s_prev = NULL;
+        for(int i=0;i<m_node->file_count;i++)
+        {
+            S_node *s_node = restore_sub_node(); // allocates S_node AND s_node->f_name, sets link = NULL
+            if(fscanf(fptr,";%[^;];%d",s_node->f_name, &s_node->word_count) != 2)
+            {
+                display_error("This file may not contain the database data in required format", file_name);
+                fclose(fptr);
+                return FAILURE;
+            }
+
+            if (m_node->slink == NULL)
+                m_node->slink = s_node;
+            else
+                s_prev->link = s_node;
+            s_prev = s_node;
+            database_info->f_name=s_node->f_name;
+            remove_file_from_list(database_info);
+        }
+        ch = fgetc(fptr);
+        if (ch != '#')
+        {
+            display_error("This file may not contain the database data in required format", file_name);
+            fclose(fptr);
+            return FAILURE;
+        }
+
+        ch = fgetc(fptr);
+        if (ch != '\n' && ch != EOF)
+        {
+            display_error("This file may not contain the database data in required format", file_name);
+            fclose(fptr);
+            return FAILURE;
+        }
+    }
+    fclose(fptr);
+    return SUCCESS;
+}
+
+M_node *restore_main_node(void)
+{
+    M_node *m_new=malloc(sizeof(M_node));
+    if(!m_new)
+    {
+        display_comerror("Dynamic memory allocation failed");
+        exit(FAILURE);
+    }
+    m_new->file_count=0;
+    m_new->word[0]='\0';
+    m_new->mlink=NULL;
+    m_new->slink=NULL;
+    return m_new;
+}
+
+S_node *restore_sub_node(void)
+{
+    S_node *s_new=malloc(sizeof(S_node));
+    if(!s_new)
+    {
+        display_comerror("Dynamic memory allocation failed");
+        exit(FAILURE);
+    }
+    s_new->f_name = malloc(sizeof(char)*WORD_SIZE);
+    if(!(s_new->f_name))
+    {
+        display_comerror("Dynamic memory allocation failed");
+        exit(FAILURE);
+    }
+    s_new->word_count=0;
+    s_new->link=NULL;
+    return s_new;
+}
+
+Status remove_file_from_list(Database_info *database_info)
+{
+    F_name_node *f_name_temp=database_info->f_head;
+    F_name_node *f_name_pre=database_info->f_head;
+    if(f_name_temp==NULL)
+        return FAILURE;
+    if(strcmp(f_name_temp->f_name,database_info->f_name)==0)
+    {
+        database_info->f_head=f_name_temp->link;
+        free(f_name_temp);  
+        return SUCCESS;
+    }
+    f_name_temp=f_name_temp->link;
+    while(f_name_temp)
+    {
+        if(strcmp(f_name_temp->f_name,database_info->f_name)==0)
+        {
+            f_name_pre->link=f_name_temp->link;
+            free(f_name_temp);
+            return SUCCESS;
+        }
+        f_name_pre=f_name_temp;
+        f_name_temp=f_name_temp->link;
+    }
     return SUCCESS;
 }
 

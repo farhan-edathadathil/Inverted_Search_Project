@@ -44,6 +44,11 @@ Status select_operation(Database_info *database_info)
                     printf("\nDatabase Already created, can't do another one !! \n");
                     break;
                 }
+                if(database_info->f_head==NULL)
+                {
+                    printf("No other files are found for creating database !!2\n");
+                    break;
+                }
                 create_database(database_info);
                 create_flag=1;
                 for(int i=0;i<=100;i++)
@@ -75,6 +80,7 @@ Status select_operation(Database_info *database_info)
                     break;
                 }
                 update_database(database_info);
+                printf("\n\nDatabase successfully updated \n");
                 update_flag=1;
                 break;
 
@@ -306,10 +312,5 @@ Status search_database(Database_info *database_info)
         m_temp=m_temp->mlink;  
     }
     printf("Word not found !!\n");
-    return SUCCESS;
-}
-
-Status update_database(Database_info *database_info)
-{
     return SUCCESS;
 }

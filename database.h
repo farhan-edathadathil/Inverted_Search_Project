@@ -52,13 +52,18 @@ typedef struct
     int index;    
 }Database_info;
 
+//file.c fuction
 Status file_validation(char *f_name,F_name_node **f_head);
-Status restore_database(Database_info *database_info);
+Status update_database(Database_info *database_info);
+M_node *restore_main_node(void);
+S_node *restore_sub_node(void);
+Status remove_file_from_list(Database_info *database_info);
 Status save_database(Database_info *database_info);
 void save_mnode(M_node *m_node,int index,FILE *fptr);
 void display_error(char *err,char *f_name);
 void display_comerror(char *error);
 void display_warning(char *warn,char *f_name);
+
 //database.c fuction
 void hash_initialise(Hash_t *hash_t);
 Status select_operation(Database_info *database_info);
