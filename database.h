@@ -63,6 +63,7 @@ S_node *restore_sub_node(void);
 Status remove_file_from_list(Database_info *database_info);
 Status save_database(Database_info *database_info);
 void save_mnode(M_node *m_node,int index,FILE *fptr);
+void cleanup_all(Database_info *database_info);
 void display_error(char *err,char *f_name);
 void display_comerror(char *error);
 void display_warning(char *warn,char *f_name);

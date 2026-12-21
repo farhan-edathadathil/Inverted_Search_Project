@@ -2,6 +2,35 @@
 
 Status file_validation(char *f_name,F_name_node **f_head)
 {
+    /*
+    ============================================================================
+    Function    : file_validation
+    Description : Validates a command-line file argument and appends it to
+                the f_head linked list if it is valid, non-empty, and unique.
+
+    Logic :
+    1. Finds the last '.' using strrchr(); rejects NULL, bare ".txt" names
+    (extn == f_name), or any extension other than ".txt".
+    2. Opens the file in read mode; if absent or unreadable, prints a warning
+    and returns FAILURE.
+    3. Seeks to the end of the file and checks ftell(fptr) == 0 to skip empty
+    files, then closes the stream.
+    4. Allocates a new F_name_node and checks existing nodes in *f_head using
+    strcasecmp() to reject duplicate file names (freeing new on duplicate).
+    5. Appends the new node to the end of the *f_head list and returns SUCCESS.
+
+    Benefit : Filters out invalid, missing, empty, and duplicate input files
+            up front so database creation processes only clean inputs.
+
+    Parameters :
+    f_name - File name string from command-line arguments.
+    f_head - Double pointer to the head of the validated file name list.
+
+    Return : Status
+    SUCCESS - File passed all checks and was added to the file list.
+    FAILURE - File failed validation, was empty, was a duplicate, or malloc failed.
+    ============================================================================
+    */
     char *extn = strrchr(f_name,'.');
     if(extn == NULL || extn == f_name ||(strcmp(extn,".txt")!=0))
     {
@@ -58,6 +87,43 @@ Status file_validation(char *f_name,F_name_node **f_head)
 
 Status update_database(Database_info *database_info)
 {
+    /*
+    ============================================================================
+    Function    : update_database
+    Description : Restores an inverted index from a saved backup .txt file,
+                validating every record and deduplicating pending CLI files.
+
+    Logic :
+    1. Prompts for a backup file name using fgets(), handling EOF, newline
+    stripping, and oversized input safely.
+    2. Validates the ".txt" extension, file existence, and non-zero file size,
+    then rewinds the stream to the start.
+    3. Reads records line by line:
+    - Skips blank lines ('\n', '\r') and verifies the leading '#'.
+    - Parses index (0-26), word (max 255 chars), and file_count (>= 1)
+        using bounded fscanf("%d %255s %d", ...).
+    - Appends the restored M_node to the end of hash_t[index].link.
+    - Reads file_count Sub Nodes using bounded fscanf(" %255s %d", ...)
+        with word_count >= 1, interning each file name via store_filename().
+    - Verifies the closing '#' and line terminator ('\r', '\n', or EOF).
+    4. Closes the file and rejects backups with zero valid entries loaded.
+    5. Iterates over restored_f_head and removes each restored file name from
+    f_head via remove_file_from_list() so Create will not re-index them.
+    6. Displays a progress bar and returns SUCCESS.
+
+    Benefit : Safely reconstructs the hash table from disk with strict format
+            validation, heap-overflow protection, and deferred f_head
+            updates so failed backups leave the pending file list intact.
+
+    Parameters :
+    database_info - Pointer to Database_info holding hash_t, f_head, and
+                    restored_f_head.
+
+    Return : Status
+    SUCCESS - Backup file was fully validated and restored into hash_t.
+    FAILURE - Input error, invalid/empty/corrupted backup file encountered.
+    ============================================================================
+    */
     int ch;
     char file_name[WORD_SIZE];
     
@@ -192,6 +258,32 @@ Status update_database(Database_info *database_info)
 
 char *store_filename(Database_info *database_info)
 {
+    /*
+    ============================================================================
+    Function    : store_filename
+    Description : Interns a restored backup file name in restored_f_head,
+                returning an existing heap pointer if already stored or
+                allocating a single shared copy if new.
+
+    Logic :
+    1. Traverses database_info->restored_f_head comparing each node's f_name
+    against database_info->f_name using strcmp().
+    2. If found, immediately returns the existing temp->f_name pointer.
+    3. If not found, allocates an F_name_node and an exact-sized string buffer
+    (strlen + 1), copies database_info->f_name into it, inserts the node
+    at the head of restored_f_head, and returns the new string pointer.
+
+    Benefit : Eliminates redundant per-Sub-Node file name allocations during
+            backup restoration and centralizes heap ownership for cleanup.
+
+    Parameters :
+    database_info - Pointer to Database_info holding restored_f_head and the
+                    temporary f_name string to intern.
+
+    Return : char *
+    Pointer to the unique heap-allocated file name string in restored_f_head.
+    ============================================================================
+    */
     F_name_node *temp = database_info->restored_f_head;
     while (temp)
     {
@@ -221,6 +313,28 @@ char *store_filename(Database_info *database_info)
 
 void cleanup_restored_files(Database_info *database_info)
 {
+    /*
+    ============================================================================
+    Function    : cleanup_restored_files
+    Description : Frees all interned file name strings and list nodes stored
+                in database_info->restored_f_head.
+
+    Logic :
+    1. Traverses database_info->restored_f_head starting at curr.
+    2. Saves curr->link, frees curr->f_name, frees curr, and advances.
+    3. Resets database_info->restored_f_head = NULL.
+
+    Benefit : Releases all backup file name memory cleanly when an update
+            fails and rolls back, preventing heap leaks.
+
+    Parameters :
+    database_info - Pointer to Database_info holding restored_f_head.
+
+    Return : void
+    ============================================================================
+    */
+    if(database_info->restored_f_head==NULL)
+        return;
     F_name_node *curr = database_info->restored_f_head;
     while (curr)
     {
@@ -234,6 +348,29 @@ void cleanup_restored_files(Database_info *database_info)
 
 M_node *restore_main_node(void)
 {
+    /*
+    ============================================================================
+    Function    : restore_main_node
+    Description : Allocates and zero-initializes an empty Main Node for
+                populating from a backup file record.
+
+    Logic :
+    1. Allocates M_node via malloc(); terminates with an error on failure.
+    2. Initializes file_count = 0, word[0] = '\0', mlink = NULL, and
+    slink = NULL.
+    3. Returns the allocated M_node pointer.
+
+    Benefit : Ensures restored Main Nodes begin with safe NULL pointers so
+            partial rollback via cleanup_database() never dereferences
+            uninitialized links.
+
+    Parameters :
+    void
+
+    Return : M_node *
+    Pointer to the newly allocated and initialized Main Node.
+    ============================================================================
+    */
     M_node *m_new=malloc(sizeof(M_node));
     if(!m_new)
     {
@@ -249,6 +386,27 @@ M_node *restore_main_node(void)
 
 S_node *restore_sub_node(void)
 {
+    /*
+    ============================================================================
+    Function    : restore_sub_node
+    Description : Allocates and initializes an empty Sub Node for populating
+                from a backup file record.
+
+    Logic :
+    1. Allocates S_node via malloc(); terminates with an error on failure.
+    2. Initializes f_name = NULL, word_count = 0, and link = NULL.
+    3. Returns the allocated S_node pointer.
+
+    Benefit : Prepares a clean Sub Node whose f_name is later bound to an
+            interned string from store_filename() without extra allocation.
+
+    Parameters :
+    void
+
+    Return : S_node *
+    Pointer to the newly allocated and initialized Sub Node.
+    ============================================================================
+    */
     S_node *s_new=malloc(sizeof(S_node));
     if(!s_new)
     {
@@ -263,6 +421,32 @@ S_node *restore_sub_node(void)
 
 Status remove_file_from_list(Database_info *database_info)
 {
+    /*
+    ============================================================================
+    Function    : remove_file_from_list
+    Description : Removes a matching file name node from database_info->f_head
+                if present, freeing the removed F_name_node.
+
+    Logic :
+    1. Returns FAILURE immediately if database_info->f_head is NULL.
+    2. Checks if the head node's f_name matches database_info->f_name via
+    strcmp(); if so, advances f_head, frees the old head, and returns
+    SUCCESS.
+    3. Otherwise traverses the remaining list tracking previous and current
+    nodes; when matched, unlinks and frees the node and returns SUCCESS.
+    4. Returns SUCCESS if the file name was not present in f_head.
+
+    Benefit : Prevents files already restored from a backup from being
+            re-indexed if the user subsequently runs Create Database.
+
+    Parameters :
+    database_info - Pointer to Database_info holding f_head and target f_name.
+
+    Return : Status
+    SUCCESS - Node was removed or was not present in f_head.
+    FAILURE - f_head list was already empty.
+    ============================================================================
+    */
     F_name_node *f_name_temp=database_info->f_head;
     F_name_node *f_name_pre=database_info->f_head;
     if(f_name_temp==NULL)
@@ -290,6 +474,34 @@ Status remove_file_from_list(Database_info *database_info)
 
 Status save_database(Database_info *database_info)
 {
+    /*
+    ============================================================================
+    Function    : save_database
+    Description : Prompts the user for an output .txt file name and writes
+                the entire hash table to disk in backup format.
+
+    Logic :
+    1. Reads the target file name with fgets(), rejecting oversized inputs
+    and stripping the trailing newline.
+    2. Validates that the file name has a ".txt" extension and is not a bare
+    ".txt" name.
+    3. Opens the file in write mode ("w"); reports an error and returns
+    FAILURE if opening fails.
+    4. Iterates across all 27 hash buckets and calls save_mnode() for every
+    Main Node in each populated bucket.
+    5. Closes the file stream, displays a progress bar, and returns SUCCESS.
+
+    Benefit : Persists the in-memory inverted index to a portable backup file
+            that can be restored in later sessions via Update Database.
+
+    Parameters :
+    database_info - Pointer to Database_info containing hash_t.
+
+    Return : Status
+    SUCCESS - Database was successfully serialized and saved to disk.
+    FAILURE - Invalid input, invalid extension, or file open failure.
+    ============================================================================
+    */
     int ch;
     char file_name[WORD_SIZE]={0};
     
@@ -344,6 +556,30 @@ Status save_database(Database_info *database_info)
 
 void save_mnode(M_node *m_node,int index,FILE *fptr)
 {
+    /*
+    ============================================================================
+    Function    : save_mnode
+    Description : Serializes a single Main Node and all of its chained Sub
+                Nodes as one formatted backup record line.
+
+    Logic :
+    1. Writes "#<index> <word> <file_count>" to fptr.
+    2. Traverses m_node->slink, appending " <f_name> <word_count>" for each
+    Sub Node.
+    3. Appends "#\n" to terminate the record.
+
+    Benefit : Produces a clean, unambiguous space-delimited record format
+            compatible with update_database() even for words containing
+            punctuation characters.
+
+    Parameters :
+    m_node - Pointer to the Main Node to serialize.
+    index  - Hash bucket index (0-26) of the Main Node.
+    fptr   - Open FILE stream for the destination backup file.
+
+    Return : void
+    ============================================================================
+    */
     fprintf(fptr,"#%d %s %d",index,m_node->word,m_node->file_count);
     S_node *s_node=m_node->slink;
     while(s_node)
@@ -352,6 +588,23 @@ void save_mnode(M_node *m_node,int index,FILE *fptr)
         s_node=s_node->link;
     }
     fprintf(fptr,"#\n");
+}
+
+void cleanup_all(Database_info *database_info)
+{
+    if (database_info == NULL)
+        return;
+
+    cleanup_database(database_info);
+    cleanup_restored_files(database_info);
+    F_name_node *curr = database_info->f_head;
+    while (curr)
+    {
+        F_name_node *next = curr->link;
+        free(curr); 
+        curr = next;
+    }
+    database_info->f_head = NULL;
 }
 
 void display_warning(char *warn,char *f_name)
