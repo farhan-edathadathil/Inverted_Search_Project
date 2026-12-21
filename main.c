@@ -31,4 +31,5 @@ int main(int argc,char **argv)
     }
     printf("- these files are valid\n");
     select_operation(&database_info);
+    return SUCCESS;
 }
